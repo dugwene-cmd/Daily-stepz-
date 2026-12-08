@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>DailyStepz</title>
+<meta name="theme-color" content="#2563eb">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="claude:search" content="A simple daily habit tracker. Add habits, tick them off each day, and watch your progress bar, streak and best streak grow. Includes a seven-day history strip and light and dark themes. Similar to a habit checklist or streak app.">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f4f7fb;--card:#fff;--text:#172033;--muted:#6b7488;--brand:#2563eb;--good:#16a34a;--track:#e6ecf7;--line:#dde3ee;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1524;--card:#18213a;--text:#e8ecf6;--muted:#97a1b8;--brand:#5b8cff;--good:#22c55e;--track:#26314d;--line:#2c3856;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f1524;--card:#18213a;--text:#e8ecf6;--muted:#97a1b8;--brand:#5b8cff;--good:#22c55e;--track:#26314d;--line:#2c3856;color-scheme:dark}
+*{box-sizing:inherit}
+body{margin:0;font-family:Nunito,system-ui,sans-serif;background:var(--bg);color:var(--text)}
+header{background:var(--brand);color:#fff;padding:26px 0 34px;border-radius:0 0 28px 28px}
+.wrap{max-width:640px;margin:auto;padding:0 16px}
+h1{margin:0;font-size:2rem;font-weight:900}
+header p{margin:4px 0 0;opacity:.9}
+main{margin-top:-18px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px}
+.stat,.panel{background:var(--card);border-radius:16px;padding:14px}
+.stat strong{display:block;font-size:1.6rem;font-weight:900;color:var(--brand)}
+.stat span{font-size:.8rem;color:var(--muted)}
+.panel{margin-bottom:12px}
+h2{font-size:1.05rem;margin:0 0 10px}
+.progress{height:10px;background:var(--track);border-radius:10px;overflow:hidden}
+.bar{height:100%;width:0;background:var(--good);transition:width .4s}
+#msg{margin:0 0 10px;color:var(--muted)}
+.week{display:flex;justify-content:space-between;margin-top:14px}
+.day{text-align:center;font-size:.75rem;color:var(--muted)}
+.dot{width:28px;height:28px;border-radius:50%;margin:4px auto 0;background:var(--track)}
+.dot.full{background:var(--good)}.dot.part{background:linear-gradient(var(--track) 50%,var(--good) 50%)}
+.dot.today{outline:2px solid var(--brand);outline-offset:2px}
+form{display:flex;gap:8px}
+input[type=text]{flex:1;min-width:0;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--text);font:inherit}
+button{padding:12px 16px;border:0;border-radius:10px;background:var(--brand);color:#fff;font:inherit;font-weight:700;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.habit{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.habit:first-child{border-top:0}
+.habit input{width:22px;height:22px;accent-color:var(--good)}
+.name{flex:1;overflow-wrap:anywhere}
+.done .name{text-decoration:line-through;color:var(--muted)}
+.ghost{background:transparent;color:var(--muted);padding:8px 10px}
+.danger{background:#dc2626}
+.empty{color:var(--muted)}
+.theme{float:right;background:rgba(255,255,255,.2);padding:8px 12px}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<button class="theme" id="theme" aria-label="Switch theme">🌓</button>
+<h1>DailyStepz 🌱</h1>
+<p>Small habits. Stronger days.</p>
+</div></header>
+<main class="wrap">
+<section class="stats">
+<div class="stat"><strong id="count">0/0</strong><span>Done today</span></div>
+<div class="stat"><strong id="streak">0</strong><span>Day streak 🔥</span></div>
+<div class="stat"><strong id="best">0</strong><span>Best streak</span></div>
+</section>
+<section class="panel">
+<h2>Today’s progress</h2>
+<p id="msg"></p>
+<div class="progress"><div class="bar" id="bar"></div></div>
+<div class="week" id="week"></div>
+</section>
+<section class="panel">
+<h2>Add a habit</h2>
+<form id="form"><input type="text" id="input" placeholder="e.g. Practise design for 1 hour" maxlength="60"><button>Add</button></form>
+</section>
+<section class="panel">
+<h2>Your habits</h2>
+<div id="list"></div>
+</section>
+</main>
+<script>
+const KEY='dailystepz-data';
+let data={habits:[],days:{},best:0};
+try{const s=JSON.parse(localStorage.getItem(KEY));if(s)data={...data,...s}}catch(e){}
+let pending=null;
+const key=d=>d.toLocaleDateString('en-CA');
+const created=h=>h.created||key(new Date(+h.id));
+const due=k=>data.habits.filter(h=>created(h)<=k);
+function dayState(k){const d=due(k),l=data.days[k]||[];if(!d.length)return 'none';const n=d.filter(h=>l.includes(h.id)).length;return n===d.length?'full':n?'part':'empty'}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){}render()}
+function streak(){let s=0,d=new Date();if(dayState(key(d))!=='full')d.setDate(d.getDate()-1);
+while(dayState(key(d))==='full'){s++;d.setDate(d.getDate()-1)}return s}
+function render(){
+const t=key(new Date()),done=data.days[t]||[],total=data.habits.length,n=data.habits.filter(h=>done.includes(h.id)).length,p=total?Math.round(n/total*100):0;
+const s=streak();if(s>(data.best||0)){data.best=s;try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){}}
+count.textContent=`${n}/${total}`;window.streak_el=null;
+document.getElementById('streak').textContent=s;best.textContent=data.best||0;
+bar.style.width=p+'%';
+msg.textContent=!total?'Add a habit to begin.':p===100?'All done today. Great work! 🎉':p>=50?`${n} of ${total} done. Keep going!`:`${n} of ${total} done. One step at a time.`;
+week.innerHTML='';
+for(let i=6;i>=0;i--){const d=new Date();d.setDate(d.getDate()-i);const k=key(d),st=dayState(k);
+week.insertAdjacentHTML('beforeend',`<div class="day">${d.toLocaleDateString('en',{weekday:'short'}).slice(0,2)}<div class="dot ${st} ${i?'':'today'}" title="${k}"></div></div>`)}
+list.innerHTML='';
+if(!total){list.innerHTML='<p class="empty">No habits yet. Add your first one above.</p>';return}
+data.habits.forEach(h=>{
+const row=document.createElement('div');row.className='habit'+(done.includes(h.id)?' done':'');
+const cb=document.createElement('input');cb.type='checkbox';cb.checked=done.includes(h.id);cb.setAttribute('aria-label',h.name);
+cb.onchange=()=>{const l=data.days[t]||[];data.days[t]=cb.checked?[...l,h.id]:l.filter(id=>id!==h.id);save()};
+const name=document.createElement('span');name.className='name';name.textContent=h.name;
+row.append(cb,name);
+if(pending===h.id){
+const y=document.createElement('button');y.className='danger';y.textContent='Delete';
+y.onclick=()=>{data.habits=data.habits.filter(x=>x.id!==h.id);pending=null;save()};
+const c=document.createElement('button');c.className='ghost';c.textContent='Cancel';c.onclick=()=>{pending=null;render()};
+row.append(y,c)}
+else{const del=document.createElement('button');del.className='ghost';del.textContent='✕';del.setAttribute('aria-label','Delete '+h.name);
+del.onclick=()=>{pending=h.id;render()};row.append(del)}
+list.append(row)})}
+form.onsubmit=e=>{e.preventDefault();const v=input.value.trim();if(!v)return;
+if(data.habits.some(h=>h.name.toLowerCase()===v.toLowerCase())){input.value='';return}
+data.habits.push({id:Date.now().toString(),name:v,created:key(new Date())});input.value='';save()};
+theme.onclick=()=>{const r=document.documentElement,dark=r.dataset.theme?r.dataset.theme==='dark':matchMedia('(prefers-color-scheme:dark)').matches;
+r.dataset.theme=dark?'light':'dark';try{localStorage.setItem(KEY+'-theme',r.dataset.theme)}catch(e){}};
+try{const th=localStorage.getItem(KEY+'-theme');if(th)document.documentElement.dataset.theme=th}catch(e){}
+render();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
